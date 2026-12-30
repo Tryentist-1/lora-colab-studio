@@ -95,6 +95,15 @@ def test_colab_notebook_structure_and_syntax() -> None:
     assert code_cells >= 4
     assert "runtime.unassign()" in full_source
     assert "EXPECTED_MIN_VRAM_GB" in full_source
+    assert "importlib.reload(torch)" not in full_source
+    assert 'find_spec("hf_transfer")' in full_source
+    assert "DISCONNECT_ON_ERROR" in full_source
+    assert "PYTHONUNBUFFERED" in full_source
+
+    cell3_src = "".join(next(c for c in nb["cells"] if c["id"] == "stage-dataset-config")["source"])
+    assert "STEPS = 0" in cell3_src
+    assert "LORA_RANK = 0" in cell3_src
+    assert "LEARNING_RATE = 0.0" in cell3_src
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +152,51 @@ def test_prep_dataset_converts_webp_and_normalizes_captions(tmp_path: Path) -> N
         assert names == {"img1.png", "img1.txt", "img2.jpg", "img2.txt"}
         assert zf.read("img1.txt").decode("utf-8").strip() == "sks, a red mug on a wooden desk"
         assert zf.read("img2.txt").decode("utf-8").strip() == "sks"
+
+
+def test_prep_dataset_word_boundary_trigger() -> None:
+    assert prep_dataset.normalize_caption("wooden desk", trigger="sk") == "sk, wooden desk"
+    assert prep_dataset.normalize_caption("sk, wooden desk", trigger="sk") == "sk, wooden desk"
+    assert prep_dataset.normalize_caption("SK portrait", trigger="sk") == "SK portrait"
+
+
+def test_prep_dataset_collision_raises(tmp_path: Path) -> None:
+    src = tmp_path / "raw"
+    out = tmp_path / "out"
+    src.mkdir()
+
+    Image.new("RGB", (512, 512), (10, 20, 30)).save(src / "photo.png", format="PNG")
+    Image.new("RGB", (512, 512), (40, 50, 60)).save(src / "photo.webp", format="WEBP")
+
+    with pytest.raises(ValueError, match="Filename collision"):
+        prep_dataset.prepare_dataset(source_dir=src, out_dir=out, name="colliding")
+
+
+def test_prep_dataset_rgba_webp_and_exif(tmp_path: Path) -> None:
+    src = tmp_path / "raw"
+    out = tmp_path / "out"
+    src.mkdir()
+
+    # Fully transparent RGBA .webp should composite onto opaque white background
+    rgba = Image.new("RGBA", (512, 512), (255, 0, 0, 0))
+    rgba.save(src / "alpha.webp", format="WEBP")
+
+    # Orientation 6 (90° CW) on 800x600 image should transpose to 600x800 when converted
+    exif_img = Image.new("RGB", (800, 600), (100, 150, 200))
+    exif = exif_img.getexif()
+    exif[274] = 6  # EXIF Orientation tag
+    exif_img.save(src / "rotated.tiff", format="TIFF", exif=exif)
+
+    summary = prep_dataset.prepare_dataset(source_dir=src, out_dir=out, name="rgba_exif")
+    assert summary["total_images"] == 2
+    assert summary["converted_count"] == 2
+
+    with zipfile.ZipFile(summary["zip_path"], "r") as zf:
+        with Image.open(io.BytesIO(zf.read("alpha.png"))) as alpha_out:
+            assert alpha_out.mode == "RGB"
+            assert alpha_out.getpixel((0, 0)) == (255, 255, 255)
+        with Image.open(io.BytesIO(zf.read("rotated.png"))) as rotated_out:
+            assert rotated_out.size == (600, 800)
 
 
 # ---------------------------------------------------------------------------
@@ -332,6 +386,77 @@ def test_publish_lora_mocked_end_to_end(tmp_path: Path, monkeypatch: pytest.Monk
     entry = reg["loras"][0]
     assert entry["runware_air"] == "tryentist:hero-lora@1"
     assert entry["sha256"] == hashlib.sha256(lora_bytes).hexdigest()
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_publish_lora_private_hf_requires_skip_runware(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    dry_run: bool,
+) -> None:
+    lora_file = tmp_path / "priv.safetensors"
+    lora_file.write_bytes(b"fake-safetensors")
+    args = [
+        "--lora",
+        str(lora_file),
+        "--arch",
+        "z-image-turbo",
+        "--name",
+        "Private LoRA",
+        "--repo",
+        "tryentist/private-lora",
+        "--private-hf",
+    ]
+    if dry_run:
+        args.append("--dry-run")
+
+    rc = publish_lora.main(args)
+    assert rc == 1
+    assert "--skip-runware" in capsys.readouterr().err
+
+
+def test_publish_lora_private_hf_with_skip_runware(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lora_file = tmp_path / "priv.safetensors"
+    lora_file.write_bytes(b"private-safetensors-data")
+    registry_path = tmp_path / "registry" / "loras.json"
+    monkeypatch.setenv("HF_TOKEN", "hf_test_token")
+
+    mock_api = MagicMock()
+    mock_hf_cls = MagicMock(return_value=mock_api)
+
+    with (
+        patch.object(publish_lora, "HfApi", mock_hf_cls),
+        patch.object(publish_lora.requests, "post") as mock_post,
+    ):
+        rc = publish_lora.main(
+            [
+                "--lora",
+                str(lora_file),
+                "--arch",
+                "z-image-turbo",
+                "--name",
+                "Private LoRA",
+                "--repo",
+                "tryentist/private-lora",
+                "--private-hf",
+                "--skip-runware",
+                "--skip-local-copy",
+                "--registry",
+                str(registry_path),
+            ]
+        )
+
+    assert rc == 0
+    mock_api.create_repo.assert_called_once_with(
+        repo_id="tryentist/private-lora",
+        repo_type="model",
+        private=True,
+        exist_ok=True,
+    )
+    mock_post.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

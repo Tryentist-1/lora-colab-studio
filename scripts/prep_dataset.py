@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -16,7 +17,7 @@ try:
 except ImportError:  # pragma: no cover - optional when dotenv isn't installed
     load_dotenv = None
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 SUPPORTED_EXTS = {".jpg", ".jpeg", ".png"}
 CONVERT_EXTS = {".webp", ".bmp", ".tif", ".tiff", ".jfif"}
@@ -30,7 +31,7 @@ def normalize_caption(
     cleaned = text.strip()
     if trigger:
         trig = trigger.strip()
-        if trig and trig.lower() not in cleaned.lower():
+        if trig and not re.search(rf"(?<!\w){re.escape(trig)}(?!\w)", cleaned, flags=re.IGNORECASE):
             cleaned = f"{trig}, {cleaned}" if cleaned else trig
     return cleaned
 
@@ -81,7 +82,8 @@ def prepare_dataset(
 
         for img_path in image_files:
             ext = img_path.suffix.lower()
-            with Image.open(img_path) as img:
+            with Image.open(img_path) as raw_img:
+                img = ImageOps.exif_transpose(raw_img)
                 width, height = img.size
                 shortest = min(width, height)
                 longest = max(width, height)
@@ -92,12 +94,28 @@ def prepare_dataset(
 
                 if ext in CONVERT_EXTS:
                     out_img_name = f"{img_path.stem}.png"
-                    rgb_img = img.convert("RGB")
-                    rgb_img.save(stage_dir / out_img_name, format="PNG")
+                    dest_img_path = stage_dir / out_img_name
+                    if dest_img_path.exists():
+                        raise ValueError(
+                            f"Filename collision in dataset: multiple source files map to '{out_img_name}' "
+                            f"(from '{img_path.name}')."
+                        )
+                    if img.mode in ("RGBA", "LA") or "transparency" in img.info:
+                        canvas = Image.new("RGBA", img.size, (255, 255, 255, 255))
+                        rgb_img = Image.alpha_composite(canvas, img.convert("RGBA")).convert("RGB")
+                    else:
+                        rgb_img = img.convert("RGB")
+                    rgb_img.save(dest_img_path, format="PNG")
                     converted_count += 1
                 else:
                     out_img_name = img_path.name
-                    shutil.copy2(img_path, stage_dir / out_img_name)
+                    dest_img_path = stage_dir / out_img_name
+                    if dest_img_path.exists():
+                        raise ValueError(
+                            f"Filename collision in dataset: multiple source files map to '{out_img_name}' "
+                            f"(from '{img_path.name}')."
+                        )
+                    shutil.copy2(img_path, dest_img_path)
 
             txt_path = source_dir / f"{img_path.stem}.txt"
             out_txt_path = stage_dir / f"{img_path.stem}.txt"

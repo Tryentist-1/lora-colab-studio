@@ -38,6 +38,8 @@ cd lora-colab-studio
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-local.txt
+# Or install dev dependencies to run the test suite (pytest -v):
+pip install -r requirements-dev.txt
 cp .env.example .env
 ```
 
@@ -65,8 +67,8 @@ This converts unsupported formats (`.webp`, `.bmp`, `.tif`, `.tiff`, `.jfif`) to
 ### 4. Train on Google Colab Pro
 1. Click the **Open In Colab** badge above.
 2. Select **Runtime → Change runtime type → L4** (or **A100** for `flux2_klein_9b_a100`).
-3. Fill in the form fields in Cell 3 (`DATASET_NAME`, `PRESET`, `RUN_NAME`, `TRIGGER_WORD`, `STEPS`, `SAMPLE_PROMPTS`).
-4. Run Cells 1 → 4. Keep the browser tab open on Colab Pro; checkpoints sync to Drive every 5 minutes and `runtime.unassign()` disconnects automatically on completion.
+3. Fill in the form fields in Cell 3 (`DATASET_NAME`, `PRESET`, `RUN_NAME`, `TRIGGER_WORD`). Leave numeric fields at `0` / `0.0` and `SAMPLE_PROMPTS` blank to keep the selected preset's YAML defaults (or set explicit values to override; separate multiple prompts with `|`).
+4. Run Cells 1 → 4. Keep the browser tab open on Colab Pro; checkpoints sync to Drive every 5 minutes and `runtime.unassign()` disconnects automatically on completion. For debugging a first smoke test, set `DISCONNECT_ON_ERROR = False` in Cell 4 to keep the runtime alive if training errors out.
 
 ### 5. Inspect samples & publish the winning checkpoint
 Open `MyDrive/lora-studio/output/<RUN_NAME>/samples/` locally and pick the step that looks cleanest (often step 1000–1750 beats the final step). Then run:
@@ -83,7 +85,7 @@ python3 scripts/publish_lora.py \
   --config "/path/to/output/my_subject_v1/run_config.yaml"
 ```
 
-Preview without making network calls by adding `--dry-run`.
+Preview without making network calls by adding `--dry-run`. To publish a private Hugging Face repo without registering on Runware (since Runware `modelUpload` requires a public download URL), pass `--private-hf --skip-runware`.
 
 After publishing, commit and push the updated registry so RunPod picks it up automatically:
 ```bash

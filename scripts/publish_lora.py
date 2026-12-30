@@ -388,6 +388,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Local ComfyUI models/loras dir (defaults to COMFYUI_LORAS_DIR env var).",
     )
     parser.add_argument("--registry", type=Path, default=default_registry, help="Path to registry/loras.json.")
+    parser.add_argument(
+        "--private-hf",
+        action="store_true",
+        help="Create/upload to a private Hugging Face repo (requires --skip-runware since Runware needs a public downloadURL).",
+    )
     parser.add_argument("--private-runware", action="store_true", help="Mark uploaded model private on Runware.")
     parser.add_argument("--skip-hf", action="store_true", help="Skip Hugging Face upload.")
     parser.add_argument("--skip-runware", action="store_true", help="Skip Runware modelUpload registration.")
@@ -438,25 +443,37 @@ def main(argv: list[str] | None = None) -> int:
         if env_comfy:
             comfy_dir = Path(env_comfy)
 
-    if args.dry_run:
-        payload = build_runware_payload(
-            name=args.name,
-            version=args.version,
-            arch=args.arch,
-            download_url=download_url,
-            unique_identifier=unique_id,
-            default_weight=args.weight,
-            private=args.private_runware,
-            air=air,
-            trigger_words=args.trigger,
+    if args.private_hf and not args.skip_runware:
+        print(
+            "ERROR: --private-hf requires --skip-runware because Runware modelUpload requires a public downloadURL. "
+            "Pass --skip-runware or omit --private-hf.",
+            file=sys.stderr,
         )
+        return 1
+
+    if args.dry_run:
+        hf_visibility = "private" if args.private_hf else "public"
         print("=== DRY RUN ===")
         print(f"LoRA file  : {lora_path} (sha256={sha256})")
-        print(f"HF repo    : {repo_id or '(unset — pass --repo or set HF_USERNAME)'}")
+        print(f"HF repo    : {repo_id or '(unset — pass --repo or set HF_USERNAME)'} ({hf_visibility})")
         print(f"ComfyUI    : {comfy_dir / args.arch / lora_path.name if comfy_dir and not args.skip_local_copy else '(skipped)'}")
         print(f"Registry   : {args.registry}")
-        print("Runware payload:")
-        print(json.dumps(payload, indent=2))
+        if args.skip_runware:
+            print("Runware payload: (skipped)")
+        else:
+            payload = build_runware_payload(
+                name=args.name,
+                version=args.version,
+                arch=args.arch,
+                download_url=download_url,
+                unique_identifier=unique_id,
+                default_weight=args.weight,
+                private=args.private_runware,
+                air=air,
+                trigger_words=args.trigger,
+            )
+            print("Runware payload:")
+            print(json.dumps(payload, indent=2))
         return 0
 
     hf_url: str | None = download_url if repo_id else None
@@ -482,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
             samples_dir=args.samples_dir,
             config_path=args.config,
             runware_air=air,
-            private=False,
+            private=args.private_hf,
         )
         print(f"[hf] Uploaded: {hf_url}")
 
