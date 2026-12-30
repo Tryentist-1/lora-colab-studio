@@ -151,7 +151,13 @@ print(f"Extracting {{zip_path}} -> {{local_dataset}} ...", flush=True)
 with zipfile.ZipFile(zip_path, "r") as zf:
     zf.extractall(local_dataset)
 
-entries = [p for p in local_dataset.iterdir() if p.name != "__MACOSX"]
+# Remove macOS zip junk if present.
+macosx_dir = local_dataset / "__MACOSX"
+if macosx_dir.exists():
+    shutil.rmtree(macosx_dir)
+
+# Flatten single nested wrapper directory if present (e.g. my_pack/...).
+entries = list(local_dataset.iterdir())
 if len(entries) == 1 and entries[0].is_dir():
     nested = entries[0]
     print(f"Flattening nested folder: {{nested.name}}/", flush=True)
@@ -159,7 +165,16 @@ if len(entries) == 1 and entries[0].is_dir():
         shutil.move(str(item), str(local_dataset / item.name))
     shutil.rmtree(nested)
 
+# Flatten an images/ subfolder when images aren't at root (e.g. PACK.md + images/).
 supported = {{".jpg", ".jpeg", ".png"}}
+has_root_images = any(p.is_file() and p.suffix.lower() in supported for p in local_dataset.iterdir())
+images_subdir = local_dataset / "images"
+if not has_root_images and images_subdir.exists() and images_subdir.is_dir():
+    print("Flattening 'images/' subfolder inside dataset...", flush=True)
+    for item in list(images_subdir.iterdir()):
+        shutil.move(str(item), str(local_dataset / item.name))
+    shutil.rmtree(images_subdir)
+
 imgs = [p for p in local_dataset.iterdir() if p.is_file() and p.suffix.lower() in supported]
 txts = [p for p in local_dataset.iterdir() if p.is_file() and p.suffix.lower() == ".txt"]
 print(f"Staged {{len(imgs)}} image(s) and {{len(txts)}} caption file(s).", flush=True)

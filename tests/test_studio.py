@@ -107,6 +107,51 @@ def test_colab_notebook_structure_and_syntax() -> None:
     assert "STEPS = 0" in cell3_src
     assert "LORA_RANK = 0" in cell3_src
     assert "LEARNING_RATE = 0.0" in cell3_src
+    assert 'images_subdir = local_dataset / "images"' in cell3_src
+
+
+@pytest.mark.parametrize(
+    "layout,expected_img,expected_txt",
+    [
+        ({"a.png": b"img", "a.txt": b"cap"}, "a.png", "a.txt"),
+        ({"pack/a.png": b"img", "pack/a.txt": b"cap"}, "a.png", "a.txt"),
+        ({"PACK.md": b"# pack", "images/a.jpg": b"img", "images/a.txt": b"cap"}, "a.jpg", "a.txt"),
+        ({"pack/PACK.md": b"# pack", "pack/images/a.jpg": b"img", "pack/images/a.txt": b"cap"}, "a.jpg", "a.txt"),
+    ],
+)
+def test_colab_flatten_handles_flat_nested_and_pack_images(
+    tmp_path: Path,
+    layout: dict[str, bytes],
+    expected_img: str,
+    expected_txt: str,
+) -> None:
+    import shutil
+
+    nb_path = REPO_ROOT / "notebooks" / "train_lora.ipynb"
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    cell3_src = "".join(next(c for c in nb["cells"] if c["id"] == "stage-dataset-config")["source"])
+    start_marker = "# Remove macOS zip junk if present."
+    end_marker = "# Validate staged dataset files."
+    flatten_code = cell3_src[cell3_src.index(start_marker):cell3_src.index(end_marker)]
+
+    local_dataset = tmp_path / "dataset"
+    local_dataset.mkdir()
+    for rel, content in layout.items():
+        dest = local_dataset / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(content)
+
+    # Also simulate __MACOSX junk alongside the pack.
+    junk = local_dataset / "__MACOSX" / "._a.png"
+    junk.parent.mkdir(parents=True, exist_ok=True)
+    junk.write_bytes(b"junk")
+
+    exec(flatten_code, {"local_dataset": local_dataset, "shutil": shutil})
+
+    assert (local_dataset / expected_img).read_bytes() == b"img"
+    assert (local_dataset / expected_txt).read_bytes() == b"cap"
+    assert not (local_dataset / "__MACOSX").exists()
+    assert not (local_dataset / "images").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -580,6 +625,7 @@ def test_colab_train_build_run_config_preserves_and_overrides() -> None:
     setup_src = colab_train._setup_script("demo")
     assert "requirements_base.txt" in setup_src
     assert "scipy>=1.14.1" in setup_src
+    assert 'images_subdir = local_dataset / "images"' in setup_src
 
 
 def test_colab_train_dry_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
