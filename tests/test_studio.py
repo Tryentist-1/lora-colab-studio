@@ -18,6 +18,7 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import colab_train  # noqa: E402
 import prep_dataset  # noqa: E402
 import publish_lora  # noqa: E402
 import sync_loras  # noqa: E402
@@ -99,6 +100,8 @@ def test_colab_notebook_structure_and_syntax() -> None:
     assert 'find_spec("hf_transfer")' in full_source
     assert "DISCONNECT_ON_ERROR" in full_source
     assert "PYTHONUNBUFFERED" in full_source
+    assert "requirements_base.txt" in full_source
+    assert "scipy>=1.14.1" in full_source
 
     cell3_src = "".join(next(c for c in nb["cells"] if c["id"] == "stage-dataset-config")["source"])
     assert "STEPS = 0" in cell3_src
@@ -522,3 +525,115 @@ def test_sync_loras_downloads_verifies_and_skips(tmp_path: Path) -> None:
         )
         assert stats2 == {"downloaded": 0, "skipped": 1, "filtered": 1}
         assert mock_open.call_count == 1
+
+
+# ---------------------------------------------------------------------------
+# 6. colab_train.py Tests
+# ---------------------------------------------------------------------------
+
+
+def test_colab_train_build_run_config_preserves_and_overrides() -> None:
+    a100_preset = REPO_ROOT / "configs" / "flux2_klein_9b_a100.yaml"
+    cfg_default = colab_train.build_run_config(
+        preset_path=a100_preset,
+        dataset_name="jadeV1",
+        run_name="jade_a100_v1",
+        trigger="jadeV1",
+        steps=0,
+        lr=0.0,
+        rank=0,
+        save_every=0,
+        sample_every=0,
+        prompts="",
+    )
+    proc_def = cfg_default["config"]["process"][0]
+    assert cfg_default["config"]["name"] == "jade_a100_v1"
+    assert proc_def["training_folder"] == "/content/output"
+    assert proc_def["datasets"][0]["folder_path"] == "/content/dataset/jadeV1"
+    assert proc_def["trigger_word"] == "jadeV1"
+    assert proc_def["train"]["steps"] == 2000
+    assert proc_def["network"]["linear"] == 32
+    assert proc_def["network"]["linear_alpha"] == 32
+
+    cfg_override = colab_train.build_run_config(
+        preset_path=a100_preset,
+        dataset_name="jadeV1",
+        run_name="jade_a100_v2",
+        trigger="jadeV2",
+        steps=1500,
+        lr=5e-5,
+        rank=16,
+        save_every=500,
+        sample_every=500,
+        prompts="[trigger] portrait | [trigger] full body",
+    )
+    proc_ov = cfg_override["config"]["process"][0]
+    assert proc_ov["trigger_word"] == "jadeV2"
+    assert proc_ov["train"]["steps"] == 1500
+    assert proc_ov["train"]["lr"] == 5e-5
+    assert proc_ov["network"]["linear"] == 16
+    assert proc_ov["network"]["linear_alpha"] == 16
+    assert proc_ov["save"]["save_every"] == 500
+    assert proc_ov["sample"]["sample_every"] == 500
+    assert proc_ov["sample"]["prompts"] == ["[trigger] portrait", "[trigger] full body"]
+
+    setup_src = colab_train._setup_script("demo")
+    assert "requirements_base.txt" in setup_src
+    assert "scipy>=1.14.1" in setup_src
+
+
+def test_colab_train_dry_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ds_zip = tmp_path / "demo.zip"
+    with zipfile.ZipFile(ds_zip, "w") as zf:
+        zf.writestr("a.txt", "sks")
+
+    with patch.object(colab_train.subprocess, "run") as mock_run:
+        rc = colab_train.main(
+            [
+                "--dataset",
+                str(ds_zip),
+                "--preset",
+                "zimage_turbo_l4",
+                "--run-name",
+                "demo",
+                "--trigger",
+                "sks",
+                "--dry-run",
+            ]
+        )
+
+    assert rc == 0
+    assert "DRY RUN" in capsys.readouterr().out
+    mock_run.assert_not_called()
+
+
+def test_colab_train_gated_model_requires_hf_token(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ds_zip = tmp_path / "demo.zip"
+    with zipfile.ZipFile(ds_zip, "w") as zf:
+        zf.writestr("a.txt", "sks")
+
+    monkeypatch.setenv("HF_TOKEN", "")
+    with (
+        patch.object(colab_train, "load_dotenv", lambda: None),
+        patch.object(colab_train.subprocess, "run") as mock_run,
+    ):
+        rc = colab_train.main(
+            [
+                "--dataset",
+                str(ds_zip),
+                "--preset",
+                "flux2_klein_9b_l4",
+                "--run-name",
+                "gated_demo",
+                "--trigger",
+                "sks",
+            ]
+        )
+
+    assert rc == 1
+    assert "HF_TOKEN" in capsys.readouterr().err
+    mock_run.assert_not_called()

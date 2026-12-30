@@ -55,6 +55,8 @@ Fill in `.env`:
 Open the [training notebook](https://colab.research.google.com/github/Tryentist-1/lora-colab-studio/blob/main/notebooks/train_lora.ipynb), click the **key icon (Secrets)** in the left sidebar, add `HF_TOKEN`, and toggle **Notebook access** ON.
 
 ### 3. Prepare your dataset locally
+See [docs/DATASET_SPEC.md](docs/DATASET_SPEC.md) for dataset assembly guidelines (resolution, variety, trigger words, and caption hygiene).
+
 ```bash
 python3 scripts/prep_dataset.py ./raw_images/my_subject \
   --name my_subject \
