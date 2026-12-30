@@ -1,0 +1,21 @@
+# Environment & secrets
+.env
+
+# Python virtualenvs & caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Datasets, training outputs & model weights
+datasets/
+prepared_datasets/
+output/
+*.safetensors
+*.ckpt
+*.pt
+*.zip
+
+# OS junk
+.DS_Store

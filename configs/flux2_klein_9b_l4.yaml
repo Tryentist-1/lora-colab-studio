@@ -1,0 +1,75 @@
+---
+job: extension
+config:
+  # This name becomes the output subfolder and checkpoint filename prefix.
+  name: "my_subject_flux2_klein_9b_v1"
+  process:
+    - type: 'sd_trainer'
+      training_folder: "/content/output"
+      device: cuda:0
+      # trigger_word is injected into captions automatically when cache_text_embeddings is false.
+      # WARNING: If L4 VRAM is tight, you can set cache_text_embeddings: true, which disables
+      # automatic trigger_word injection — put the trigger word directly inside every .txt caption.
+      trigger_word: "sks"
+      network:
+        type: "lora"
+        linear: 16
+        linear_alpha: 16
+      save:
+        dtype: float16
+        save_format: "safetensors"
+        save_every: 250
+        max_step_saves_to_keep: 10
+      datasets:
+        - folder_path: "/content/dataset/my_subject"
+          caption_ext: "txt"
+          caption_dropout_rate: 0.05
+          shuffle_tokens: false
+          cache_latents_to_disk: true
+          resolution: [512, 768, 1024]
+      train:
+        batch_size: 1
+        # Set true only if L4 VRAM runs tight (and include trigger word inside each .txt caption).
+        cache_text_embeddings: false
+        steps: 2000
+        gradient_accumulation: 1
+        train_unet: true
+        train_text_encoder: false
+        gradient_checkpointing: true
+        noise_scheduler: "flowmatch"
+        timestep_type: "weighted"
+        optimizer: "adamw8bit"
+        lr: 1e-4
+        ema_config:
+          use_ema: true
+          ema_decay: 0.99
+        dtype: bf16
+      model:
+        # FLUX.2 Klein Base 9B (gated, Non-Commercial License).
+        # Trained LoRAs work on both Base (20-50 steps, CFG ~4.0) and distilled Klein 9B (4 steps, CFG 1.0).
+        # In ComfyUI, use LoraLoaderModelOnly (only the transformer is trained, not Qwen3 text encoder).
+        name_or_path: "black-forest-labs/FLUX.2-klein-base-9B"
+        arch: "flux2_klein_9b"
+        quantize: true
+        qtype: "qfloat8"
+        quantize_te: true
+        qtype_te: "qfloat8"
+        low_vram: true
+        model_kwargs:
+          match_target_res: false
+      sample:
+        sampler: "flowmatch"
+        sample_every: 250
+        width: 1024
+        height: 1024
+        prompts:
+          - "[trigger], portrait photo, natural lighting"
+          - "[trigger], cinematic medium shot, dramatic studio lighting"
+        neg: ""
+        seed: 42
+        walk_seed: true
+        guidance_scale: 4
+        sample_steps: 25
+meta:
+  name: "[name]"
+  version: '1.0'
