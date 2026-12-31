@@ -103,15 +103,20 @@ def test_colab_notebook_structure_and_syntax() -> None:
     assert "requirements_base.txt" in full_source
     assert "scipy>=1.14.1" in full_source
 
+    cell1_src = "".join(next(c for c in nb["cells"] if c["id"] == "gpu-guard-auth")["source"])
+    assert "continuing without HF login" in cell1_src
+
     cell3_src = "".join(next(c for c in nb["cells"] if c["id"] == "stage-dataset-config")["source"])
     assert "STEPS = 0" in cell3_src
     assert "LORA_RANK = 0" in cell3_src
     assert "LEARNING_RATE = 0.0" in cell3_src
     assert 'images_subdir = local_dataset / "images"' in cell3_src
+    assert 'base_model_id.startswith("black-forest-labs/")' in cell3_src
     assert "BATCH_JOBS" in full_source
     assert "def resolve_dataset_source(" in cell3_src
     assert "def parse_pack_md(" in cell3_src
     assert "def detect_trigger_word(" in cell3_src
+    assert (REPO_ROOT / "LICENSE").exists()
 
 
 @pytest.mark.parametrize(
@@ -178,44 +183,44 @@ def test_colab_batch_helpers_on_pack_formats(tmp_path: Path) -> None:
 
     ds_dir = tmp_path / "datasets"
     ds_dir.mkdir()
-    (ds_dir / "jettiV1.zip").write_bytes(b"zip1")
-    (ds_dir / "jazz_zeph.zip").write_bytes(b"zip2")
+    (ds_dir / "subjectV1.zip").write_bytes(b"zip1")
+    (ds_dir / "char_alpha.zip").write_bytes(b"zip2")
 
-    assert resolve_dataset_source(ds_dir, "jettiv1") == ("jettiV1", ds_dir / "jettiV1.zip", True)
-    assert resolve_dataset_source(ds_dir, "jazz_zeph.zip") == ("jazz_zeph", ds_dir / "jazz_zeph.zip", True)
+    assert resolve_dataset_source(ds_dir, "subjectv1") == ("subjectV1", ds_dir / "subjectV1.zip", True)
+    assert resolve_dataset_source(ds_dir, "char_alpha.zip") == ("char_alpha", ds_dir / "char_alpha.zip", True)
 
-    emrld_pack = tmp_path / "emrld_PACK.md"
-    emrld_pack.write_text(
-        "- **dataset_name:** `emrld_goblin`\n"
-        "- **trigger_word:** `emrld_goblin`\n\n"
+    goblin_pack = tmp_path / "goblin_PACK.md"
+    goblin_pack.write_text(
+        "- **dataset_name:** `goblin_oc`\n"
+        "- **trigger_word:** `goblin_oc`\n\n"
         "## SAMPLE_PROMPTS\n\n"
         "```\n"
         "[trigger] p1 | [trigger] p2 | [trigger] p3 | [trigger] p4 | [trigger] p5\n"
         "```\n",
         encoding="utf-8",
     )
-    assert parse_pack_md(emrld_pack, max_prompts=4) == (
-        "emrld_goblin",
+    assert parse_pack_md(goblin_pack, max_prompts=4) == (
+        "goblin_oc",
         ["[trigger] p1", "[trigger] p2", "[trigger] p3", "[trigger] p4"],
     )
 
-    jazz_pack = tmp_path / "jazz_PACK.md"
-    jazz_pack.write_text(
-        "- dataset_name: jazz22\n"
-        "- trigger_word: jazz22\n"
+    hero_pack = tmp_path / "hero_PACK.md"
+    hero_pack.write_text(
+        "- dataset_name: hero22\n"
+        "- trigger_word: hero22\n"
         "- SAMPLE_PROMPTS: [trigger] a | [trigger] b | [trigger] c | [trigger] d | [trigger] e\n",
         encoding="utf-8",
     )
-    assert parse_pack_md(jazz_pack, max_prompts=4) == (
-        "jazz22",
+    assert parse_pack_md(hero_pack, max_prompts=4) == (
+        "hero22",
         ["[trigger] a", "[trigger] b", "[trigger] c", "[trigger] d"],
     )
 
-    jetti_dir = tmp_path / "jetti_staged"
-    jetti_dir.mkdir()
-    (jetti_dir / "jetti_01.txt").write_text("jettiV1 woman, pink pixie hair", encoding="utf-8")
-    assert detect_trigger_word(jetti_dir, "jettiV1", None) == "jettiV1"
-    assert detect_trigger_word(jetti_dir, "jettiV1", "custom_trig") == "custom_trig"
+    subject_dir = tmp_path / "subject_staged"
+    subject_dir.mkdir()
+    (subject_dir / "subject_01.txt").write_text("subjectV1 woman, studio portrait", encoding="utf-8")
+    assert detect_trigger_word(subject_dir, "subjectV1", None) == "subjectV1"
+    assert detect_trigger_word(subject_dir, "subjectV1", "custom_trig") == "custom_trig"
 
 
 # ---------------------------------------------------------------------------
@@ -645,9 +650,9 @@ def test_colab_train_build_run_config_preserves_and_overrides() -> None:
     a100_preset = REPO_ROOT / "configs" / "flux2_klein_9b_a100.yaml"
     cfg_default = colab_train.build_run_config(
         preset_path=a100_preset,
-        dataset_name="jadeV1",
-        run_name="jade_a100_v1",
-        trigger="jadeV1",
+        dataset_name="demoV1",
+        run_name="demo_a100_v1",
+        trigger="demoV1",
         steps=0,
         lr=0.0,
         rank=0,
@@ -656,19 +661,19 @@ def test_colab_train_build_run_config_preserves_and_overrides() -> None:
         prompts="",
     )
     proc_def = cfg_default["config"]["process"][0]
-    assert cfg_default["config"]["name"] == "jade_a100_v1"
+    assert cfg_default["config"]["name"] == "demo_a100_v1"
     assert proc_def["training_folder"] == "/content/output"
-    assert proc_def["datasets"][0]["folder_path"] == "/content/dataset/jadeV1"
-    assert proc_def["trigger_word"] == "jadeV1"
+    assert proc_def["datasets"][0]["folder_path"] == "/content/dataset/demoV1"
+    assert proc_def["trigger_word"] == "demoV1"
     assert proc_def["train"]["steps"] == 2000
     assert proc_def["network"]["linear"] == 32
     assert proc_def["network"]["linear_alpha"] == 32
 
     cfg_override = colab_train.build_run_config(
         preset_path=a100_preset,
-        dataset_name="jadeV1",
-        run_name="jade_a100_v2",
-        trigger="jadeV2",
+        dataset_name="demoV1",
+        run_name="demo_a100_v2",
+        trigger="demoV2",
         steps=1500,
         lr=5e-5,
         rank=16,
@@ -677,7 +682,7 @@ def test_colab_train_build_run_config_preserves_and_overrides() -> None:
         prompts="[trigger] portrait | [trigger] full body",
     )
     proc_ov = cfg_override["config"]["process"][0]
-    assert proc_ov["trigger_word"] == "jadeV2"
+    assert proc_ov["trigger_word"] == "demoV2"
     assert proc_ov["train"]["steps"] == 1500
     assert proc_ov["train"]["lr"] == 5e-5
     assert proc_ov["network"]["linear"] == 16

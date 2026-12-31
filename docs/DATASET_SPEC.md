@@ -1,6 +1,6 @@
 # LoRA Dataset Pack Spec (`lora-colab-studio` / `ostris/ai-toolkit`)
 
-Guidelines for assembling character LoRA dataset packs (e.g., for Jetti / muse.ai or manual curation) that plug directly into **`lora-colab-studio`** for **Z-Image Turbo**, **Z-Image Base**, and **FLUX.2 Klein 9B** without rework.
+Guidelines for assembling character LoRA dataset packs (automated curation pipelines or manual assembly) that plug directly into **`lora-colab-studio`** for **Z-Image Turbo**, **Z-Image Base**, and **FLUX.2 Klein 9B** without rework.
 
 ---
 
@@ -42,7 +42,7 @@ Guidelines for assembling character LoRA dataset packs (e.g., for Jetti / muse.a
 
 ## 4. Trigger Word & Captions (`.txt`)
 
-- Always use a **unique non-dictionary trigger** (e.g., `jadeV1 woman`, never plain `jade`, which collides with the color/gemstone green). Start every `.txt` with `<trigger> <class>, ...`.
+- Always use a **unique non-dictionary trigger** (e.g., `sks_v1 woman`, never a common dictionary word like `"jade"` or `"rose"`, which collides with existing visual concepts). Start every `.txt` with `<trigger> <class>, ...`.
 - Caption **only what is actually visible** in that exact frame: pose, camera framing, expression, outfit, hairstyle, lighting, and background — describe everything you want to remain changeable.
 - **Avoid negative phrasing like `"no glasses"`** in training captions — simply mention `"round silver glasses"` when present and omit it when absent so the `"glasses"` token isn't paired with glasses-free faces.
 - Double-check every caption against the final image (e.g., don't caption `"hair spread out"` if her hair is in a bun).

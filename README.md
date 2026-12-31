@@ -52,7 +52,7 @@ Fill in `.env`:
 - `GDRIVE_STUDIO_DIR` *(optional)* — local Google Drive Desktop path to `MyDrive/lora-studio`.
 
 ### 2. Configure Colab Secrets
-Open the [training notebook](https://colab.research.google.com/github/Tryentist-1/lora-colab-studio/blob/main/notebooks/train_lora.ipynb), click the **key icon (Secrets)** in the left sidebar, add `HF_TOKEN`, and toggle **Notebook access** ON.
+Open the [training notebook](https://colab.research.google.com/github/Tryentist-1/lora-colab-studio/blob/main/notebooks/train_lora.ipynb). For **ungated Z-Image Turbo / Z-Image Base**, no secret is required. For **gated `FLUX.2-klein-base-9B`**, accept the model license on Hugging Face first, click the **key icon (Secrets)** in the left sidebar, add `HF_TOKEN`, and toggle **Notebook access** ON.
 
 ### 3. Prepare your dataset locally
 See [docs/DATASET_SPEC.md](docs/DATASET_SPEC.md) for dataset assembly guidelines (resolution, variety, trigger words, and caption hygiene).
@@ -69,7 +69,7 @@ This converts unsupported formats (`.webp`, `.bmp`, `.tif`, `.tiff`, `.jfif`) to
 ### 4. Train on Google Colab Pro
 1. Click the **Open In Colab** badge above.
 2. Select **Runtime → Change runtime type → L4** (or **A100** for `flux2_klein_9b_a100`).
-3. Fill in the form fields in Cell 3 (`DATASET_NAME`, `PRESET`, `RUN_NAME`, `TRIGGER_WORD`). `DATASET_NAME` also accepts a **comma-separated batch queue** (e.g., `jazz_zeph, jettiV1`) to train multiple LoRAs sequentially on one warm GPU before auto-disconnecting (`.zip` suffix and casing are resolved automatically, and blank `RUN_NAME` / `TRIGGER_WORD` auto-detect from `PACK.md` or the first `.txt` caption). Leave numeric fields at `0` / `0.0` and `SAMPLE_PROMPTS` blank to keep the selected preset's YAML defaults (or set explicit values to override; separate multiple prompts with `|`).
+3. Fill in the form fields in Cell 3 (`DATASET_NAME`, `PRESET`, `RUN_NAME`, `TRIGGER_WORD`). `DATASET_NAME` also accepts a **comma-separated batch queue** (e.g., `subject_a, subject_b`) to train multiple LoRAs sequentially on one warm GPU before auto-disconnecting (`.zip` suffix and casing are resolved automatically, and blank `RUN_NAME` / `TRIGGER_WORD` auto-detect from `PACK.md` or the first `.txt` caption). Leave numeric fields at `0` / `0.0` and `SAMPLE_PROMPTS` blank to keep the selected preset's YAML defaults (or set explicit values to override; separate multiple prompts with `|`).
 4. Run Cells 1 → 4. Keep the browser tab open on Colab Pro; checkpoints sync to Drive every 5 minutes and `runtime.unassign()` disconnects automatically on completion. For debugging a first smoke test, set `DISCONNECT_ON_ERROR = False` in Cell 4 to keep the runtime alive if training errors out.
 
 ### 5. Inspect samples & publish the winning checkpoint
@@ -132,3 +132,9 @@ python3 scripts/sync_loras.py --target-dir /path/to/ComfyUI/models/loras
 - **Use `uv` for fast installs:** Cuts cold-start setup time while keeping Colab's preinstalled CUDA PyTorch.
 - **Keep `AUTO_DISCONNECT = True`:** Calls `drive.flush_and_unmount()` and `runtime.unassign()` automatically after the final blocking `rsync`.
 - **Keep the Colab tab open:** On Colab Pro (below Pro+), closing the tab stops execution — keep runs in the 20–45 minute window.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
