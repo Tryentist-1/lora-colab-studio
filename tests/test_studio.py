@@ -108,6 +108,10 @@ def test_colab_notebook_structure_and_syntax() -> None:
     assert "LORA_RANK = 0" in cell3_src
     assert "LEARNING_RATE = 0.0" in cell3_src
     assert 'images_subdir = local_dataset / "images"' in cell3_src
+    assert "BATCH_JOBS" in full_source
+    assert "def resolve_dataset_source(" in cell3_src
+    assert "def parse_pack_md(" in cell3_src
+    assert "def detect_trigger_word(" in cell3_src
 
 
 @pytest.mark.parametrize(
@@ -126,13 +130,15 @@ def test_colab_flatten_handles_flat_nested_and_pack_images(
     expected_txt: str,
 ) -> None:
     import shutil
+    import textwrap
 
     nb_path = REPO_ROOT / "notebooks" / "train_lora.ipynb"
     nb = json.loads(nb_path.read_text(encoding="utf-8"))
     cell3_src = "".join(next(c for c in nb["cells"] if c["id"] == "stage-dataset-config")["source"])
     start_marker = "# Remove macOS zip junk if present."
     end_marker = "# Validate staged dataset files."
-    flatten_code = cell3_src[cell3_src.index(start_marker):cell3_src.index(end_marker)]
+    raw_block = cell3_src[cell3_src.index(start_marker):cell3_src.index(end_marker)]
+    flatten_code = textwrap.dedent("    " + raw_block)
 
     local_dataset = tmp_path / "dataset"
     local_dataset.mkdir()
@@ -152,6 +158,64 @@ def test_colab_flatten_handles_flat_nested_and_pack_images(
     assert (local_dataset / expected_txt).read_bytes() == b"cap"
     assert not (local_dataset / "__MACOSX").exists()
     assert not (local_dataset / "images").exists()
+
+
+def test_colab_batch_helpers_on_pack_formats(tmp_path: Path) -> None:
+    import re
+
+    nb_path = REPO_ROOT / "notebooks" / "train_lora.ipynb"
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    cell3_src = "".join(next(c for c in nb["cells"] if c["id"] == "stage-dataset-config")["source"])
+    start_marker = "def resolve_dataset_source("
+    end_marker = "DRIVE_ROOT = DRIVE_ROOT.strip()"
+    helpers_code = cell3_src[cell3_src.index(start_marker):cell3_src.index(end_marker)]
+
+    ns: dict[str, object] = {"Path": Path, "re": re}
+    exec(helpers_code, ns)
+    resolve_dataset_source = ns["resolve_dataset_source"]
+    parse_pack_md = ns["parse_pack_md"]
+    detect_trigger_word = ns["detect_trigger_word"]
+
+    ds_dir = tmp_path / "datasets"
+    ds_dir.mkdir()
+    (ds_dir / "jettiV1.zip").write_bytes(b"zip1")
+    (ds_dir / "jazz_zeph.zip").write_bytes(b"zip2")
+
+    assert resolve_dataset_source(ds_dir, "jettiv1") == ("jettiV1", ds_dir / "jettiV1.zip", True)
+    assert resolve_dataset_source(ds_dir, "jazz_zeph.zip") == ("jazz_zeph", ds_dir / "jazz_zeph.zip", True)
+
+    emrld_pack = tmp_path / "emrld_PACK.md"
+    emrld_pack.write_text(
+        "- **dataset_name:** `emrld_goblin`\n"
+        "- **trigger_word:** `emrld_goblin`\n\n"
+        "## SAMPLE_PROMPTS\n\n"
+        "```\n"
+        "[trigger] p1 | [trigger] p2 | [trigger] p3 | [trigger] p4 | [trigger] p5\n"
+        "```\n",
+        encoding="utf-8",
+    )
+    assert parse_pack_md(emrld_pack, max_prompts=4) == (
+        "emrld_goblin",
+        ["[trigger] p1", "[trigger] p2", "[trigger] p3", "[trigger] p4"],
+    )
+
+    jazz_pack = tmp_path / "jazz_PACK.md"
+    jazz_pack.write_text(
+        "- dataset_name: jazz22\n"
+        "- trigger_word: jazz22\n"
+        "- SAMPLE_PROMPTS: [trigger] a | [trigger] b | [trigger] c | [trigger] d | [trigger] e\n",
+        encoding="utf-8",
+    )
+    assert parse_pack_md(jazz_pack, max_prompts=4) == (
+        "jazz22",
+        ["[trigger] a", "[trigger] b", "[trigger] c", "[trigger] d"],
+    )
+
+    jetti_dir = tmp_path / "jetti_staged"
+    jetti_dir.mkdir()
+    (jetti_dir / "jetti_01.txt").write_text("jettiV1 woman, pink pixie hair", encoding="utf-8")
+    assert detect_trigger_word(jetti_dir, "jettiV1", None) == "jettiV1"
+    assert detect_trigger_word(jetti_dir, "jettiV1", "custom_trig") == "custom_trig"
 
 
 # ---------------------------------------------------------------------------

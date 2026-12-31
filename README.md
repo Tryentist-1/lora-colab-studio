@@ -69,7 +69,7 @@ This converts unsupported formats (`.webp`, `.bmp`, `.tif`, `.tiff`, `.jfif`) to
 ### 4. Train on Google Colab Pro
 1. Click the **Open In Colab** badge above.
 2. Select **Runtime → Change runtime type → L4** (or **A100** for `flux2_klein_9b_a100`).
-3. Fill in the form fields in Cell 3 (`DATASET_NAME`, `PRESET`, `RUN_NAME`, `TRIGGER_WORD`). Leave numeric fields at `0` / `0.0` and `SAMPLE_PROMPTS` blank to keep the selected preset's YAML defaults (or set explicit values to override; separate multiple prompts with `|`).
+3. Fill in the form fields in Cell 3 (`DATASET_NAME`, `PRESET`, `RUN_NAME`, `TRIGGER_WORD`). `DATASET_NAME` also accepts a **comma-separated batch queue** (e.g., `jazz_zeph, jettiV1`) to train multiple LoRAs sequentially on one warm GPU before auto-disconnecting (`.zip` suffix and casing are resolved automatically, and blank `RUN_NAME` / `TRIGGER_WORD` auto-detect from `PACK.md` or the first `.txt` caption). Leave numeric fields at `0` / `0.0` and `SAMPLE_PROMPTS` blank to keep the selected preset's YAML defaults (or set explicit values to override; separate multiple prompts with `|`).
 4. Run Cells 1 → 4. Keep the browser tab open on Colab Pro; checkpoints sync to Drive every 5 minutes and `runtime.unassign()` disconnects automatically on completion. For debugging a first smoke test, set `DISCONNECT_ON_ERROR = False` in Cell 4 to keep the runtime alive if training errors out.
 
 ### 5. Inspect samples & publish the winning checkpoint
