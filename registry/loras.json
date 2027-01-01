@@ -1,3 +1,17 @@
 {
-  "loras": []
+  "loras": [
+    {
+      "name": "Jetti Fey",
+      "version": "v2",
+      "arch": "z-image-turbo",
+      "filename": "jettiV2_zimage_turbo_v1_000002000.safetensors",
+      "hf_repo": "tryentist/jetti-fey",
+      "hf_url": "https://huggingface.co/tryentist/jetti-fey/resolve/main/jettiV2_zimage_turbo_v1_000002000.safetensors",
+      "runware_air": "discoveryalley:jetti-fey@1",
+      "trigger_words": "jetti_fey",
+      "default_weight": 0.8,
+      "sha256": "e59b8ec07403c7b851f62895c6bb89ef92610349927867eecd86a8d1c98db70e",
+      "updated_at": "2027-01-01T16:27:50.742838+00:00"
+    }
+  ]
 }
